@@ -1,7 +1,7 @@
 {
-  "app_version": "2026.65.0",
-  "metadata_sha256": "4475a40912db90bf5b805ea74aa5693e97d2d29ddb850621b23c196c2971c30d",
-  "assembly_sha256": "d5580da8d2313a0f9709d0a19074c7ed4074c001a2d51c67b44f9619fef6f714",
+  "app_version": "2026.65.20",
+  "metadata_sha256": "70197d086177f97e374dec890193156b69c6f17a839cd49d12de9e2e0f9d5b24",
+  "assembly_sha256": "3690e42a31ca2b15070b71d676514044a1c146103d740e2ea2ee35df5e8fcd1f",
   "class_table_vm": 156934520,
   "code_anchors": [
     {
@@ -581,7 +581,7 @@
     }
   },
   "field_offsets_vm": 150754504,
-  "unity_sha256": "5299102112c419f0890250f47ea58ddf21f984b1eb9ea5866e46e42b49c034b5",
+  "unity_sha256": "abf4cfe5d271776e75439c9ddb792ca0451acc97bb35eade27002458c3c8d081",
   "unity_geometry": {
     "screen_manager_vm": 29705088,
     "canvas_vtable_vm": 28767856,

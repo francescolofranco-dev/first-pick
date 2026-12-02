@@ -110,3 +110,16 @@ sync retries the current version if packaging or publishing failed. Calendar
 changes alone need no version bump. The workflow uses the repository Actions
 token and requires permission to fast-forward `main`. Release signing uses
 the same settings as ordinary FirstPick releases.
+
+## Arena client updates
+
+[Check Arena client updates](.github/workflows/check-arena-client.yml) runs every
+six hours and compares Apple's public `com.wizards.mtga` release lookup against
+`app_version` in [the pinned layout profile](native/macos/arena-memory-layout.json).
+When a newer MTG Arena client version is detected, it opens a deduplicated
+`Arena client update: <version>` issue assigned to the repository owner so
+GitHub emails an alert (ensure GitHub email notifications for assigned issues
+or participating threads are enabled in your GitHub notification settings).
+Updating the profile itself requires inspecting the installed macOS Arena
+binaries with `python3 scripts/verify-arena-layout.py` before bumping
+`VERSION` and running `./gradlew runProduction`.

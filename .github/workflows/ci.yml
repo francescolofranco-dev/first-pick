@@ -37,6 +37,9 @@ jobs:
       - name: Test Limited set sync
         run: python3 scripts/test-sync-limited-sets.py
 
+      - name: Test Arena client check
+        run: python3 scripts/test-check-arena-client.py
+
       - name: Run tests
         run: ./gradlew test --stacktrace
 

@@ -494,3 +494,23 @@ administrator prompt. The installed broker's SHA-256 matched the final packaged
 helper, and the UI again showed saved access with Revoke access available.
 Arena itself was not restarted, and revocation was exercised in the scripted
 regression rather than removing the user's newly approved live grant.
+
+## Arena 2026.65.20 compatibility (3.13.2)
+
+Arena `2026.65.20` updated the pinned fingerprints for `global-metadata.dat`,
+`GameAssembly.dylib`, and `UnityPlayer.dylib`, while leaving all 62 reviewed
+type indices, managed field offsets, 8 assembly code anchors, and 13 Unity
+geometry anchors unchanged at their existing locations. Version `3.13.2` updates
+`native/macos/arena-memory-layout.json` to pin `2026.65.20` and adds
+`.github/workflows/check-arena-client.yml` (`scripts/check-arena-client.py`) to
+open an assigned GitHub issue when a newer `com.wizards.mtga` version is
+published.
+
+Static verification (`python3 scripts/verify-arena-layout.py`) passed against
+the installed `2026.65.20` bundle (`verified_installed_layout`). The signed
+`3.13.2` production build passed 552 Gradle tests (0 skipped), 30 native
+reader tests, and 16 Python script tests across the check/sync/guard/launch
+suites. The installed helper (`~/Applications/FirstPick.app/Contents/Helpers/arena-memory --inspect`)
+reported `{"status":"supported"}` and `--worker` `snapshot` returned
+`access_required` rather than `unsupported_build`. Live overlay rendering with
+granted Arena access was not exercised here.

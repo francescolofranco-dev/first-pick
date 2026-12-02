@@ -1,0 +1,55 @@
+name: Check Arena client updates
+
+on:
+  schedule:
+    - cron: '47 3,9,15,21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-arena-client
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: main
+
+      - name: Check latest Arena client version
+        id: client
+        run: |
+          python3 scripts/check-arena-client.py \
+            --owner "${GITHUB_REPOSITORY_OWNER}" \
+            --github-output "$GITHUB_OUTPUT" \
+            --body-file /tmp/arena-client-issue.md
+
+      - name: Open issue for new Arena client release
+        if: steps.client.outputs.update_available == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_TITLE: ${{ steps.client.outputs.issue_title }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          existing="$(gh issue list --state all --limit 100 --search "$ISSUE_TITLE in:title" --json number,title --jq '[.[] | select(.title == env.ISSUE_TITLE) | .number] | first // empty')"
+          if [[ -n "$existing" ]]; then
+            echo "Issue #$existing already exists for $ISSUE_TITLE; skipping."
+            exit 0
+          fi
+          gh label create arena-client \
+            --description "MTG Arena client binary update requiring overlay layout verification" \
+            --color "D93F0B" --force >/dev/null 2>&1 || true
+          gh issue create \
+            --title "$ISSUE_TITLE" \
+            --body-file /tmp/arena-client-issue.md \
+            --assignee "$OWNER" \
+            --label "arena-client"
