@@ -133,12 +133,22 @@ jobs:
         if: matrix.arch == 'x86_64'
         run: sudo softwareupdate --install-rosetta --agree-to-license
 
-      - name: Set up JDK 21 (${{ matrix.jdkArch }})
+      - name: Set up JDK 21 (x64 target for jpackage cross-build)
+        id: x64_jdk
+        if: matrix.arch == 'x86_64'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
-          architecture: ${{ matrix.jdkArch }}
+          architecture: x64
+
+      - name: Set up JDK 21 (native aarch64 host)
+        id: host_jdk
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: aarch64
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
@@ -175,6 +185,16 @@ jobs:
           security list-keychains -d user -s "$keychain_path"
           rm -f "$certificate_path"
 
+      - name: Compile, build universal helpers, and test natively (x86_64 pre-build)
+        if: matrix.arch == 'x86_64'
+        env:
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: >-
+          ./gradlew buildNativeHelpers jar test testNativeMemory
+          -PnativeArchitecture=universal
+          -PpackageVersion=${{ steps.ver.outputs.version }}
+          --stacktrace
+
       - name: Build, sign, and notarize dmg
         if: steps.signing.outputs.configured == 'true'
         env:
@@ -182,22 +202,64 @@ jobs:
           NOTARIZATION_APPLE_ID: ${{ secrets.NOTARIZATION_APPLE_ID }}
           NOTARIZATION_PASSWORD: ${{ secrets.NOTARIZATION_PASSWORD }}
           NOTARIZATION_TEAM_ID: ${{ secrets.NOTARIZATION_TEAM_ID }}
-        run: >-
-          ./gradlew notarizeDmg
-          --no-configuration-cache
-          -PnativeArchitecture=universal
-          -PpackageVersion=${{ steps.ver.outputs.version }}
-          -PcomposeJdk="$JAVA_HOME"
-          --stacktrace
+          TARGET_JDK: ${{ matrix.arch == 'x86_64' && steps.x64_jdk.outputs.path || steps.host_jdk.outputs.path }}
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          extra_args=()
+          if [[ "$TARGET_ARCH" == "x86_64" ]]; then
+            export JAVA_HOME="$TARGET_JDK"
+            export PATH="$TARGET_JDK/bin:$PATH"
+            extra_args+=(--no-daemon -x test -x testNativeMemory)
+          fi
+          ./gradlew notarizeDmg \
+            --no-configuration-cache \
+            "${extra_args[@]}" \
+            -PnativeArchitecture=universal \
+            -PpackageVersion=${{ steps.ver.outputs.version }} \
+            -PcomposeJdk="$TARGET_JDK" \
+            --stacktrace
 
       - name: Build unsigned dmg
         if: steps.signing.outputs.configured != 'true'
-        run: >-
-          ./gradlew packageDmg
-          -PnativeArchitecture=universal
-          -PpackageVersion=${{ steps.ver.outputs.version }}
-          -PcomposeJdk="$JAVA_HOME"
-          --stacktrace
+        env:
+          TARGET_JDK: ${{ matrix.arch == 'x86_64' && steps.x64_jdk.outputs.path || steps.host_jdk.outputs.path }}
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          extra_args=()
+          if [[ "$TARGET_ARCH" == "x86_64" ]]; then
+            export JAVA_HOME="$TARGET_JDK"
+            export PATH="$TARGET_JDK/bin:$PATH"
+            extra_args+=(--no-daemon -x test -x testNativeMemory)
+          fi
+          ./gradlew packageDmg \
+            "${extra_args[@]}" \
+            -PnativeArchitecture=universal \
+            -PpackageVersion=${{ steps.ver.outputs.version }} \
+            -PcomposeJdk="$TARGET_JDK" \
+            --stacktrace
+
+      - name: Verify packaged app architecture
+        shell: bash
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+          SKIKO_ARCH: ${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}
+        run: |
+          app="build/compose/binaries/main/app/FirstPick.app"
+          test -d "$app" || { echo "Packaged app not found at $app" >&2; exit 1; }
+          lipo -archs "$app/Contents/MacOS/FirstPick" | grep -qw "$TARGET_ARCH"
+          libjvm="$(find "$app/Contents/runtime" -name libjvm.dylib -print -quit)"
+          test -n "$libjvm" || { echo "Bundled libjvm.dylib not found" >&2; exit 1; }
+          lipo -archs "$libjvm" | grep -qw "$TARGET_ARCH"
+          test -n "$(find "$app/Contents/app" -name "skiko-awt-runtime-macos-${SKIKO_ARCH}-*.jar" -print -quit)" \
+            || { echo "Missing skiko-awt-runtime-macos-${SKIKO_ARCH} jar in bundle" >&2; ls -la "$app/Contents/app" >&2; exit 1; }
+          skiko_dylib="$app/Contents/app/libskiko-macos-${SKIKO_ARCH}.dylib"
+          test -f "$skiko_dylib" || { echo "Missing unpacked $skiko_dylib" >&2; exit 1; }
+          lipo -archs "$skiko_dylib" | grep -qw "$TARGET_ARCH"
+          for helper in window-locator arena-memory; do
+            archs="$(lipo -archs "$app/Contents/Helpers/$helper")"
+            echo "$archs" | grep -qw "$TARGET_ARCH" || { echo "Helper $helper missing $TARGET_ARCH ($archs)" >&2; exit 1; }
+          done
+          echo "Verified $TARGET_ARCH launcher, JVM runtime, Skiko ($SKIKO_ARCH), and native helpers."
 
       - name: Rename dmg per architecture and checksum
         id: dmg

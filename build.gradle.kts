@@ -28,7 +28,10 @@ kotlin {
 }
 
 dependencies {
-    implementation(compose.desktop.currentOs)
+    // Keep compileClasspath arch-independent so native arm64 compilation can be
+    // reused directly when cross-packaging the x86_64 macOS distribution.
+    implementation(compose.desktop.common)
+    runtimeOnly(compose.desktop.currentOs)
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.swing)
@@ -90,9 +93,11 @@ val buildNativeHelpers = tasks.register<Exec>("buildNativeHelpers") {
     inputs.property("sdkRoot", providers.environmentVariable("SDKROOT").orElse(""))
     inputs.property("developerDir", providers.environmentVariable("DEVELOPER_DIR").orElse(""))
     if (System.getProperty("os.name").startsWith("Mac")) {
-        inputs.property("hostArchitecture", providers.exec {
-            commandLine("uname", "-m")
-        }.standardOutput.asText)
+        if (architectureMode == "host") {
+            inputs.property("hostArchitecture", providers.exec {
+                commandLine("uname", "-m")
+            }.standardOutput.asText)
+        }
         inputs.property("swiftVersion", providers.exec {
             commandLine("swiftc", "--version")
         }.standardOutput.asText)
